@@ -22,13 +22,13 @@
  */
 
 const firebaseConfig = {
-  apiKey: "GANTI_DENGAN_API_KEY_ANDA",
-  authDomain: "GANTI_PROJECT_ID.firebaseapp.com",
-  databaseURL: "https://GANTI_PROJECT_ID-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "GANTI_PROJECT_ID",
-  storageBucket: "GANTI_PROJECT_ID.appspot.com",
-  messagingSenderId: "GANTI_SENDER_ID",
-  appId: "GANTI_APP_ID"
+  apiKey: "AIzaSyCnXBZkmzWcs3e1MVtDa0WoIUIU_Ty2Gls",
+  authDomain: "spenmaju-smartfest.firebaseapp.com",
+  databaseURL: "https://spenmaju-smartfest-default-rtdb.asia-southeast1.firebasedatabase.app/",
+  projectId: "spenmaju-smartfest",
+  storageBucket: "spenmaju-smartfest.firebasestorage.app",
+  messagingSenderId: "592751930910",
+  appId: "1:592751930910:web:6e68a44b753b48a93f480f"
 };
 
 // Inisialisasi Firebase (jangan diubah di bawah ini)
