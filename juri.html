@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+(function(){ var p=localStorage.getItem('smartfestTheme')||'dark'; var r=(p==='system')?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p; document.documentElement.setAttribute('data-theme', r); })();
+</script>
 <title>Panel Juri — SPENMAJU SMARTFEST</title>
+<link rel="stylesheet" href="theme.css">
 
 <!-- ===== PWA: bisa di-"Install" sebagai aplikasi terpisah bernama "SF Juri" ===== -->
 <link rel="manifest" href="manifest-juri.json">
@@ -51,7 +55,10 @@
       <p class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">Penilaian Personal</p>
       <h1 id="judge-name-label" class="text-lg font-extrabold">Juri</h1>
     </div>
-    <div id="lock-badge" class="hidden text-xs font-semibold px-3 py-1.5 rounded-full bg-rose-900/50 text-rose-300">🔒 Dikunci admin</div>
+    <div class="flex items-center gap-2">
+      <div id="theme-toggle-mount"></div>
+      <div id="lock-badge" class="hidden text-xs font-semibold px-3 py-1.5 rounded-full bg-rose-900/50 text-rose-300">🔒 Dikunci admin</div>
+    </div>
   </header>
 
   <main class="flex-grow p-4 sm:p-6 max-w-2xl w-full mx-auto space-y-4" id="team-forms-container">
@@ -63,6 +70,8 @@
   <div class="px-4 py-2 rounded-full bg-slate-800 border border-slate-600 text-sm font-semibold shadow-xl" id="toast-text"></div>
 </div>
 
+<script src="theme.js"></script>
+<script>SmartfestTheme.mount('theme-toggle-mount');</script>
 <script src="firebase-config.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
