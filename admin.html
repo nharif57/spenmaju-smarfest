@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* Terapkan tema tersimpan SEBELUM halaman digambar, agar tidak "berkedip" gelap->terang. */
+(function(){ var p=localStorage.getItem('smartfestTheme')||'dark'; var r=(p==='system')?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p; document.documentElement.setAttribute('data-theme', r); })();
+</script>
 <title>Panel Admin — SPENMAJU SMARTFEST</title>
+<link rel="stylesheet" href="theme.css">
 
 <!-- ===== PWA: bisa di-"Install" sebagai aplikasi terpisah bernama "SF Admin" ===== -->
 <link rel="manifest" href="manifest-admin.json">
@@ -51,7 +56,10 @@
       <p class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">SPENMAJU SMARTFEST</p>
       <h1 class="text-lg font-extrabold">Panel Admin Utama</h1>
     </div>
-    <div id="conn-status" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-800 text-slate-400">● menghubungkan...</div>
+    <div class="flex items-center gap-2">
+      <div id="theme-toggle-mount"></div>
+      <div id="conn-status" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-800 text-slate-400">● menghubungkan...</div>
+    </div>
   </header>
 
   <!-- TABS -->
@@ -97,7 +105,10 @@
 
     <!-- ===== TAB: REGU ===== -->
     <section id="tab-regu" class="tab-pane hidden space-y-3">
-      <p class="text-sm text-slate-400">Ubah nama regu, asal kelas, dan warna identitas. Perubahan langsung tampil di layar penonton.</p>
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <p class="text-sm text-slate-400">Ubah nama regu, asal kelas, warna identitas, dan PIN login bel. Perubahan langsung tampil di layar penonton.</p>
+        <button onclick="addTeam()" class="shrink-0 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">+ Tambah Regu</button>
+      </div>
       <div id="team-edit-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
     </section>
 
@@ -209,6 +220,8 @@
   <div class="px-4 py-2 rounded-full bg-slate-800 border border-slate-600 text-sm font-semibold shadow-xl" id="toast-text"></div>
 </div>
 
+<script src="theme.js"></script>
+<script>SmartfestTheme.mount('theme-toggle-mount');</script>
 <script src="firebase-config.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
@@ -411,16 +424,48 @@ function renderTeams() {
     </div>`;
   }).join('');
 
-  editContainer.innerHTML = entries.map(([id, t]) => `
+  if (!entries.length) {
+    scoreContainer.innerHTML = '<div class="bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-6 text-center"><p class="text-sm text-slate-400 mb-3">Belum ada regu terdaftar.</p><button onclick="switchTab(\'regu\')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">Buka Tab Regu untuk Menambahkan</button></div>';
+  }
+
+  editContainer.innerHTML = entries.length ? entries.map(([id, t]) => `
     <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-2">
-      <input value="${escapeHTML(t.name || '')}" onchange="updateTeamField('${id}','name',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+      <div class="flex items-center justify-between gap-2">
+        <input value="${escapeHTML(t.name || '')}" onchange="updateTeamField('${id}','name',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+        <button onclick="removeTeamConfirm('${id}')" class="shrink-0 text-rose-400 text-xs font-semibold px-2">Hapus</button>
+      </div>
       <input value="${escapeHTML(t.subtitle || '')}" placeholder="Asal kelas / sekolah" onchange="updateTeamField('${id}','subtitle',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm">
       <div class="flex items-center gap-2">
         <input type="color" value="${t.color || '#64748b'}" onchange="updateTeamField('${id}','color',this.value)" class="w-10 h-9 rounded-lg bg-slate-950 border border-slate-700">
         <span class="text-xs text-slate-500">Warna identitas regu</span>
       </div>
       <input value="${escapeHTML(t.pin || '')}" placeholder="PIN login bel (4 digit)" maxlength="4" inputmode="numeric" onchange="updateTeamField('${id}','pin',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm mono">
-    </div>`).join('');
+    </div>`).join('') : '<div class="bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-6 text-center col-span-full"><p class="text-sm text-slate-400">Belum ada regu. Klik "+ Tambah Regu" di atas untuk membuat regu pertama.</p></div>';
+}
+
+const TEAM_COLOR_PALETTE = ['#3b82f6','#10b981','#f59e0b','#ec4899','#8b5cf6','#14b8a6','#f97316','#06b6d4'];
+
+function addTeam() {
+  const existingIds = Object.keys(state.teams);
+  let n = 1;
+  while (existingIds.includes('team-' + n)) n++;
+  const newId = 'team-' + n;
+  const order = existingIds.length ? Math.max(...existingIds.map(id => state.teams[id].order || 0)) + 1 : 1;
+  const color = TEAM_COLOR_PALETTE[existingIds.length % TEAM_COLOR_PALETTE.length];
+  const label = `REGU ${existingIds.length + 1}`;
+  REF_TEAMS.child(newId).set({ name: label, subtitle: '', color, order, pin: '', scores: { rebutan: 0, samber: 0, think: 0 } });
+  writeLog(`Regu baru ditambahkan: ${label}`);
+  switchTab('regu');
+}
+
+function removeTeamConfirm(teamId) {
+  const name = state.teams[teamId]?.name || teamId;
+  showConfirm('Hapus Regu?', `Regu "${name}" beserta skor dan nilai personalnya akan dihapus permanen dan tidak bisa dikembalikan. Yakin melanjutkan?`, () => {
+    REF_TEAMS.child(teamId).remove();
+    REF_PERSONAL_SCORES.child(teamId).remove();
+    writeLog(`Regu dihapus: ${name}`);
+    closeConfirmModal();
+  });
 }
 
 function adjustScore(teamId, delta) {
