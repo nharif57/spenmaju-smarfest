@@ -3,7 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+(function(){ var p=localStorage.getItem('smartfestTheme')||'dark'; var r=(p==='system')?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p; document.documentElement.setAttribute('data-theme', r); })();
+</script>
 <title>Papan Skor Final — SPENMAJU SMARTFEST</title>
+<link rel="stylesheet" href="theme.css">
+
+<!-- ===== PWA: bisa di-"Install" sebagai aplikasi terpisah bernama "SF Penonton" ===== -->
+<link rel="manifest" href="manifest-penonton.json">
+<link rel="icon" href="icons/icon-penonton-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-penonton-180.png">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SF Penonton">
+
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,8 +75,11 @@
       <p class="text-[10px] sm:text-xs font-bold tracking-[0.25em] text-amber-400 uppercase">Final Lomba Cerdas Cermat</p>
       <h1 class="scale-title font-extrabold tracking-tight bg-gradient-to-r from-white via-amber-100 to-amber-300 bg-clip-text text-transparent">SPENMAJU SMARTFEST</h1>
     </div>
-    <div id="conn-dot" class="flex items-center gap-2 text-xs text-slate-500">
-      <span class="w-2 h-2 rounded-full bg-slate-600"></span><span>menghubungkan...</span>
+    <div class="flex items-center gap-2">
+      <div id="theme-toggle-mount"></div>
+      <div id="conn-dot" class="flex items-center gap-2 text-xs text-slate-500">
+        <span class="w-2 h-2 rounded-full bg-slate-600"></span><span>menghubungkan...</span>
+      </div>
     </div>
   </div>
 </header>
@@ -111,7 +129,16 @@
 
 <footer class="w-full py-3 text-center text-[10px] sm:text-xs text-slate-600">SPENMAJU SMARTFEST &middot; Papan Skor Realtime</footer>
 
+<script src="theme.js"></script>
+<script>SmartfestTheme.mount('theme-toggle-mount');</script>
 <script src="firebase-config.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  });
+}
+</script>
 <script>
 const ROUND_META = { rebutan: 15, samber: 12, think: 10 };
 const ROUND_LABEL = { rebutan: 'Babak Rebutan', samber: 'Babak Samber Poin', think: 'Babak Think Smart' };
