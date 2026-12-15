@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel Juri — SPENMAJU SMARTFEST</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<style>
+  body{font-family:'Plus Jakarta Sans',sans-serif;background:#090d16;color:#f8fafc;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  input[type=range]{accent-color:#f59e0b;}
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- ======================= LOGIN JURI ======================= -->
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-7 shadow-2xl">
+    <h1 class="text-xl font-extrabold text-amber-400 mb-1">Panel Juri</h1>
+    <p class="text-sm text-slate-400 mb-5">SPENMAJU SMARTFEST — Penilaian Personal Final</p>
+    <select id="judge-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm mb-3 focus:outline-none focus:border-amber-500">
+      <option value="">Memuat daftar juri...</option>
+    </select>
+    <input id="judge-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="PIN Juri (4 digit)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-lg tracking-[0.4em] mono mb-3 focus:outline-none focus:border-amber-500">
+    <button onclick="tryJudgeLogin()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Masuk</button>
+    <p id="login-error" class="text-rose-400 text-xs mt-3 text-center hidden">Juri/PIN tidak cocok.</p>
+    <p class="text-xs text-slate-500 mt-5">Belum terdaftar? Hubungi admin untuk dibuatkan akun juri.</p>
+  </div>
+</div>
+
+<!-- ======================= PANEL JURI (setelah login) ======================= -->
+<div id="judge-app" class="hidden min-h-screen flex flex-col">
+  <header class="sticky top-0 z-20 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between">
+    <div>
+      <p class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">Penilaian Personal</p>
+      <h1 id="judge-name-label" class="text-lg font-extrabold">Juri</h1>
+    </div>
+    <div id="lock-badge" class="hidden text-xs font-semibold px-3 py-1.5 rounded-full bg-rose-900/50 text-rose-300">🔒 Dikunci admin</div>
+  </header>
+
+  <main class="flex-grow p-4 sm:p-6 max-w-2xl w-full mx-auto space-y-4" id="team-forms-container">
+    <!-- Diisi dinamis -->
+  </main>
+</div>
+
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity">
+  <div class="px-4 py-2 rounded-full bg-slate-800 border border-slate-600 text-sm font-semibold shadow-xl" id="toast-text"></div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script>
+let currentJudgeId = null;
+let currentJudgeName = '';
+let state = { teams: {}, criteria: {}, meta: {}, personalScores: {} };
+
+/* ---------- Isi dropdown daftar juri saat halaman dibuka ---------- */
+REF_JUDGES.once('value').then(snap => {
+  const judges = snap.val() || {};
+  const select = document.getElementById('judge-select');
+  const entries = Object.entries(judges);
+  select.innerHTML = entries.length
+    ? entries.map(([id, j]) => `<option value="${id}">${escapeHTML(j.name)}</option>`).join('')
+    : '<option value="">Belum ada juri terdaftar</option>';
+});
+
+function tryJudgeLogin() {
+  const judgeId = document.getElementById('judge-select').value;
+  const pin = document.getElementById('judge-pin-input').value.trim();
+  if (!judgeId) return;
+  REF_JUDGES.child(judgeId).once('value').then(snap => {
+    const judge = snap.val();
+    if (judge && judge.pin === pin) {
+      currentJudgeId = judgeId;
+      currentJudgeName = judge.name;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('judge-app').classList.remove('hidden');
+      document.getElementById('judge-name-label').textContent = judge.name;
+      initListeners();
+    } else {
+      document.getElementById('login-error').classList.remove('hidden');
+    }
+  });
+}
+
+function initListeners() {
+  REF_TEAMS.on('value', snap => { state.teams = snap.val() || {}; renderForms(); });
+  REF_CRITERIA.on('value', snap => { state.criteria = snap.val() || {}; renderForms(); });
+  REF_META.on('value', snap => {
+    state.meta = snap.val() || {};
+    document.getElementById('lock-badge').classList.toggle('hidden', !state.meta.locked);
+  });
+  REF_PERSONAL_SCORES.on('value', snap => { state.personalScores = snap.val() || {}; renderForms(); });
+}
+
+function renderForms() {
+  const container = document.getElementById('team-forms-container');
+  const teamEntries = Object.entries(state.teams).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+  const criteriaEntries = Object.entries(state.criteria);
+  if (!teamEntries.length || !criteriaEntries.length) {
+    container.innerHTML = '<p class="text-sm text-slate-500 text-center py-10">Menunggu admin menyiapkan data regu &amp; kriteria...</p>';
+    return;
+  }
+
+  container.innerHTML = teamEntries.map(([teamId, t]) => {
+    const myScores = (state.personalScores[teamId] && state.personalScores[teamId][currentJudgeId]) || {};
+    return `
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+      <div class="flex items-center gap-2.5 mb-4">
+        <span class="w-3 h-8 rounded-full" style="background:${t.color || '#64748b'}"></span>
+        <p class="font-extrabold text-lg">${escapeHTML(t.name)}</p>
+      </div>
+      <div class="space-y-4">
+        ${criteriaEntries.map(([cid, c]) => {
+          const val = myScores[cid] !== undefined ? myScores[cid] : 80;
+          return `
+          <div>
+            <div class="flex justify-between text-sm mb-1">
+              <span class="text-slate-300">${escapeHTML(c.name)}</span>
+              <span class="mono font-bold text-amber-400" id="val-${teamId}-${cid}">${val}</span>
+            </div>
+            <input type="range" min="0" max="100" value="${val}" ${state.meta.locked ? 'disabled' : ''}
+              oninput="document.getElementById('val-${teamId}-${cid}').textContent=this.value"
+              onchange="saveScore('${teamId}','${cid}',this.value)"
+              class="w-full">
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function saveScore(teamId, criteriaId, value) {
+  if (state.meta.locked) { showToast('Penilaian sedang dikunci admin.'); return; }
+  REF_PERSONAL_SCORES.child(teamId).child(currentJudgeId).child(criteriaId).set(Number(value));
+  REF_LOG.push({ ts: Date.now(), action: `Juri ${currentJudgeName} menilai ${state.teams[teamId]?.name || teamId}` });
+  showToast('Nilai tersimpan.');
+}
+
+function escapeHTML(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+let toastTimeout;
+function showToast(msg) {
+  const t = document.getElementById('toast'); const txt = document.getElementById('toast-text');
+  txt.textContent = msg; t.classList.remove('opacity-0'); t.classList.add('opacity-100');
+  clearTimeout(toastTimeout); toastTimeout = setTimeout(() => { t.classList.remove('opacity-100'); t.classList.add('opacity-0'); }, 1800);
+}
+</script>
+</body>
+</html>

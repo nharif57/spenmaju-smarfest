@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tombol Jawab — SPENMAJU SMARTFEST</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<style>
+  html,body{height:100%;overscroll-behavior:none;}
+  body{font-family:'Plus Jakarta Sans',sans-serif;background:#090d16;color:#f8fafc;margin:0;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  #buzz-btn{touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent;}
+  #buzz-btn:active{transform:scale(0.95);}
+  @keyframes pulseReady{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.55);}50%{box-shadow:0 0 0 28px rgba(16,185,129,0);}}
+  .ready-pulse{animation:pulseReady 1.1s infinite;}
+</style>
+</head>
+<body>
+
+<!-- ======================= LOGIN REGU ======================= -->
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-7 shadow-2xl">
+    <h1 class="text-xl font-extrabold text-amber-400 mb-1">Tombol Jawab</h1>
+    <p class="text-sm text-slate-400 mb-5">SPENMAJU SMARTFEST — Babak Rebutan</p>
+    <select id="team-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm mb-3 focus:outline-none focus:border-amber-500">
+      <option value="">Memuat daftar regu...</option>
+    </select>
+    <input id="team-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="PIN Regu (4 digit)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-lg tracking-[0.4em] mono mb-3 focus:outline-none focus:border-amber-500">
+    <button onclick="tryTeamLogin()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Masuk Sebagai Regu</button>
+    <p id="login-error" class="text-rose-400 text-xs mt-3 text-center hidden">Regu/PIN tidak cocok.</p>
+    <p class="text-xs text-slate-500 mt-5">Tanyakan PIN regumu ke operator/admin jika belum tahu.</p>
+  </div>
+</div>
+
+<!-- ======================= LAYAR TOMBOL (setelah login) ======================= -->
+<div id="buzz-screen" class="hidden min-h-screen flex flex-col items-center justify-center p-5 text-center">
+  <p class="text-xs font-bold tracking-widest text-amber-400 uppercase mb-1">Regu Kamu</p>
+  <h1 id="team-name-label" class="text-2xl font-extrabold mb-8">—</h1>
+
+  <button id="buzz-btn" onclick="pressBuzzer()" class="w-56 h-56 sm:w-72 sm:h-72 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-extrabold border-4 transition-all duration-200">
+    MENUNGGU
+  </button>
+
+  <p id="status-text" class="text-sm text-slate-400 mt-8 max-w-xs">Tombol akan aktif begitu admin membuka bel untuk soal ini. Siap-siap!</p>
+</div>
+
+<script src="firebase-config.js"></script>
+<script>
+let currentTeamId = null;
+let currentTeamName = '';
+let hasPressedThisRound = false;
+let buzzerState = {};
+
+REF_TEAMS.once('value').then(snap => {
+  const teams = snap.val() || {};
+  const select = document.getElementById('team-select');
+  const entries = Object.entries(teams).sort((a,b) => (a[1].order||0)-(b[1].order||0));
+  select.innerHTML = entries.length
+    ? entries.map(([id, t]) => `<option value="${id}">${escapeHTML(t.name)}</option>`).join('')
+    : '<option value="">Belum ada regu terdaftar</option>';
+});
+
+function tryTeamLogin() {
+  const teamId = document.getElementById('team-select').value;
+  const pin = document.getElementById('team-pin-input').value.trim();
+  if (!teamId) return;
+  REF_TEAMS.child(teamId).once('value').then(snap => {
+    const team = snap.val();
+    if (team && team.pin && team.pin === pin) {
+      currentTeamId = teamId;
+      currentTeamName = team.name;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('buzz-screen').classList.remove('hidden');
+      document.getElementById('team-name-label').textContent = team.name;
+      initBuzzerListener();
+    } else {
+      document.getElementById('login-error').classList.remove('hidden');
+    }
+  });
+}
+
+function initBuzzerListener() {
+  REF_META.child('buzzer').on('value', snap => {
+    buzzerState = snap.val() || {};
+    renderButtonState();
+  });
+}
+
+function renderButtonState() {
+  const btn = document.getElementById('buzz-btn');
+  const status = document.getElementById('status-text');
+
+  if (buzzerState.winner) {
+    hasPressedThisRound = false; // reset untuk soal berikutnya nanti
+    if (buzzerState.winner === currentTeamId) {
+      btn.className = 'w-56 h-56 sm:w-72 sm:h-72 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-extrabold border-4 border-emerald-400 bg-emerald-500/20 text-emerald-300';
+      btn.textContent = 'KAMU DULUAN! 🎉';
+      status.textContent = 'Siap-siap menjawab, mikrofon akan diarahkan ke regumu.';
+    } else {
+      btn.className = 'w-56 h-56 sm:w-72 sm:h-72 rounded-full flex items-center justify-center text-xl sm:text-2xl font-extrabold border-4 border-slate-700 bg-slate-900 text-slate-500';
+      btn.textContent = 'KALAH CEPAT';
+      status.textContent = 'Regu lain menekan lebih dulu. Tunggu soal berikutnya.';
+    }
+  } else if (buzzerState.open) {
+    btn.className = 'w-56 h-56 sm:w-72 sm:h-72 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-extrabold border-4 border-emerald-400 bg-emerald-500 text-slate-950 ready-pulse';
+    btn.textContent = 'JAWAB!';
+    status.textContent = 'Tekan sekarang kalau regumu siap menjawab!';
+  } else {
+    btn.className = 'w-56 h-56 sm:w-72 sm:h-72 rounded-full flex items-center justify-center text-xl sm:text-2xl font-extrabold border-4 border-slate-700 bg-slate-900 text-slate-500';
+    btn.textContent = 'MENUNGGU';
+    status.textContent = 'Tombol akan aktif begitu admin membuka bel untuk soal ini. Siap-siap!';
+  }
+}
+
+function pressBuzzer() {
+  if (!buzzerState.open || buzzerState.winner) return; // bel belum dibuka atau sudah ada pemenang
+  // Transaksi atomik: hanya proses pertama yang berhasil mengisi "winner",
+  // urutannya ditentukan server Firebase, bukan jam HP masing-masing,
+  // sehingga adil walau koneksi tiap HP sedikit berbeda kecepatannya.
+  REF_META.child('buzzer').transaction(current => {
+    if (current && current.open && !current.winner) {
+      current.winner = currentTeamId;
+      current.pressedAt = Date.now();
+      return current;
+    }
+    return; // batalkan, tidak mengubah apa pun (sudah ada yang lebih dulu)
+  });
+}
+
+function escapeHTML(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>

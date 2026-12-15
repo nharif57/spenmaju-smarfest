@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel Admin — SPENMAJU SMARTFEST</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<style>
+  body{font-family:'Plus Jakarta Sans',sans-serif;background:#090d16;color:#f8fafc;}
+  .mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;}
+  .tab-btn.active{background:#f59e0b;color:#0f172a;}
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:#334155;border-radius:4px;}
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- ======================= LAYAR LOGIN PIN ADMIN ======================= -->
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-7 shadow-2xl">
+    <h1 class="text-xl font-extrabold text-amber-400 mb-1">Panel Admin Utama</h1>
+    <p class="text-sm text-slate-400 mb-5">SPENMAJU SMARTFEST — masukkan PIN admin.</p>
+    <input id="admin-pin-input" type="password" inputmode="numeric" placeholder="PIN Admin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center text-lg tracking-[0.4em] mono mb-3 focus:outline-none focus:border-amber-500">
+    <button onclick="tryAdminLogin()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Masuk</button>
+    <p id="login-error" class="text-rose-400 text-xs mt-3 text-center hidden">PIN salah, coba lagi.</p>
+    <p class="text-xs text-slate-500 mt-5 leading-relaxed">PIN default pertama kali: <strong class="text-slate-300">057057</strong>. Segera ganti di tab "Pengaturan" setelah masuk.</p>
+  </div>
+</div>
+
+<!-- ======================= PANEL ADMIN (setelah login) ======================= -->
+<div id="admin-app" class="hidden min-h-screen flex flex-col">
+
+  <header class="sticky top-0 z-20 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+    <div>
+      <p class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">SPENMAJU SMARTFEST</p>
+      <h1 class="text-lg font-extrabold">Panel Admin Utama</h1>
+    </div>
+    <div id="conn-status" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-800 text-slate-400">● menghubungkan...</div>
+  </header>
+
+  <!-- TABS -->
+  <nav class="flex flex-wrap gap-2 px-4 sm:px-6 py-3 border-b border-slate-800 bg-slate-950/60">
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 active" data-tab="skor" onclick="switchTab('skor')">Kontrol Skor</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="regu" onclick="switchTab('regu')">Regu</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="juri" onclick="switchTab('juri')">Juri &amp; Penilaian Personal</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="poinbel" onclick="switchTab('poinbel')">Poin &amp; Bel Digital</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="layar" onclick="switchTab('layar')">Tampilan Layar</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="log" onclick="switchTab('log')">Log Aktivitas</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800" data-tab="setting" onclick="switchTab('setting')">Pengaturan</button>
+  </nav>
+
+  <main class="flex-grow p-4 sm:p-6 max-w-6xl w-full mx-auto">
+
+    <!-- ===== TAB: KONTROL SKOR ===== -->
+    <section id="tab-skor" class="tab-pane space-y-5">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Babak Aktif</p>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button onclick="setRound('rebutan')" data-round="rebutan" class="round-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800">Rebutan (15 soal)</button>
+          <button onclick="setRound('samber')" data-round="samber" class="round-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800">Samber Poin (12 soal)</button>
+          <button onclick="setRound('think')" data-round="think" class="round-btn px-4 py-2 rounded-xl text-sm font-bold bg-slate-800">Think Smart (10 soal)</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-sm text-slate-400">Soal ke-</span>
+          <button onclick="stepQuestion(-1)" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">−</button>
+          <span id="question-counter" class="mono text-xl font-extrabold text-amber-400 w-16 text-center">0 / 15</span>
+          <button onclick="stepQuestion(1)" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">+</button>
+          <label class="ml-4 flex items-center gap-2 text-sm text-slate-400">
+            <input type="checkbox" id="lock-toggle" onchange="toggleLock()" class="w-4 h-4"> Kunci input skor
+          </label>
+        </div>
+      </div>
+
+      <div id="score-teams-container" class="grid grid-cols-1 gap-3"></div>
+
+      <div class="flex flex-wrap gap-3">
+        <button onclick="undoLast()" id="undo-btn" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold">↩ Undo Perubahan Terakhir</button>
+        <button onclick="openResetModal()" class="px-4 py-2.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 text-sm font-semibold">Reset Semua Skor</button>
+      </div>
+    </section>
+
+    <!-- ===== TAB: REGU ===== -->
+    <section id="tab-regu" class="tab-pane hidden space-y-3">
+      <p class="text-sm text-slate-400">Ubah nama regu, asal kelas, dan warna identitas. Perubahan langsung tampil di layar penonton.</p>
+      <div id="team-edit-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- ===== TAB: JURI & PENILAIAN PERSONAL ===== -->
+    <section id="tab-juri" class="tab-pane hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Akun Juri</p>
+        <div id="judge-list" class="space-y-2 mb-4"></div>
+        <div class="flex flex-wrap gap-2">
+          <input id="new-judge-name" placeholder="Nama juri" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm flex-grow min-w-[140px]">
+          <input id="new-judge-pin" placeholder="PIN (4 digit)" inputmode="numeric" maxlength="4" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm w-28 mono">
+          <button onclick="addJudge()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">+ Tambah Juri</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Kriteria Penilaian Personal</p>
+        <div id="criteria-list" class="space-y-2 mb-4"></div>
+        <div class="flex flex-wrap gap-2">
+          <input id="new-criteria-name" placeholder="Nama kriteria (mis. Penguasaan Materi)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm flex-grow min-w-[180px]">
+          <button onclick="addCriteria()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">+ Tambah Kriteria</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Rekap Nilai Personal (rata-rata semua juri)</p>
+        <div id="personal-recap" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- ===== TAB: POIN & BEL DIGITAL ===== -->
+    <section id="tab-poinbel" class="tab-pane hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-1">Aturan Poin per Babak</p>
+        <p class="text-xs text-slate-500 mb-4">Angka ini otomatis dipakai tombol "✓ Benar" / "✗ Salah" di tab Kontrol Skor. Input poin kustom di tab Kontrol Skor tetap tersedia kapan pun untuk situasi khusus (manual).</p>
+        <div id="point-rules-container" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-1">Bel Digital (Tombol Jawab Peserta)</p>
+        <p class="text-xs text-slate-500 mb-4">Dipakai terutama di Babak Rebutan. Peserta menekan tombol besar di HP masing-masing lewat halaman <code class="text-amber-400">peserta.html</code>; sistem mencatat regu mana yang menekan lebih dulu secara otomatis (urutan ditentukan oleh server, bukan jam HP masing-masing, supaya adil).</p>
+        <div id="buzzer-status" class="rounded-2xl p-5 text-center mb-4 bg-slate-950 border border-slate-800">
+          <p class="text-sm text-slate-400">Memuat status bel...</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="openBuzzer()" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-extrabold">🔔 Buka Bel untuk Soal Ini</button>
+          <button onclick="resetBuzzer()" class="px-5 py-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold">🔄 Tutup &amp; Reset Bel</button>
+        </div>
+        <p class="text-xs text-slate-500 mt-3">Alur tiap soal rebutan: bacakan soal → klik "Buka Bel" → regu tercepat otomatis terdeteksi &amp; tampil di sini serta di layar penonton → beri poin lewat tab Kontrol Skor → klik "Tutup &amp; Reset Bel" sebelum soal berikutnya.</p>
+      </div>
+    </section>
+
+    <!-- ===== TAB: TAMPILAN LAYAR ===== -->
+    <section id="tab-layar" class="tab-pane hidden space-y-4">
+      <p class="text-sm text-slate-400">Atur apa yang sedang ditampilkan di layar penonton (IFP / proyektor / HP).</p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <button onclick="setDisplayView('standby')" data-view="standby" class="view-btn p-4 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-bold">🟡 Standby</button>
+        <button onclick="setDisplayView('leaderboard')" data-view="leaderboard" class="view-btn p-4 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-bold">🏆 Papan Skor</button>
+        <button onclick="setDisplayView('personal')" data-view="personal" class="view-btn p-4 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-bold">⭐ Nilai Personal</button>
+        <button onclick="setDisplayView('celebration')" data-view="celebration" class="view-btn p-4 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-bold">🎉 Selebrasi Juara</button>
+      </div>
+      <label class="flex items-center gap-2 text-sm text-slate-400">
+        <input type="checkbox" id="sound-toggle" onchange="toggleSoundGlobal()" class="w-4 h-4"> Efek suara aktif di layar penonton
+      </label>
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 text-sm text-slate-400 leading-relaxed">
+        Buka <code class="text-amber-400">index.html</code> di perangkat layar (laptop yang tersambung ke IFP, atau HP/komputer penonton). Halaman itu <strong>otomatis</strong> menyesuaikan tampilan besar/kecil layar — tidak perlu setelan tambahan di perangkat tersebut.
+      </div>
+    </section>
+
+    <!-- ===== TAB: LOG AKTIVITAS ===== -->
+    <section id="tab-log" class="tab-pane hidden space-y-3">
+      <div class="flex items-center justify-between">
+        <p class="text-sm text-slate-400">Riwayat semua perubahan skor untuk keperluan akuntabilitas &amp; transparansi (50 terbaru).</p>
+        <button onclick="exportLogCSV()" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold">⬇ Unduh CSV</button>
+      </div>
+      <div id="log-container" class="space-y-1.5 mono text-xs"></div>
+    </section>
+
+    <!-- ===== TAB: PENGATURAN ===== -->
+    <section id="tab-setting" class="tab-pane hidden space-y-4 max-w-md">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Ganti PIN Admin</p>
+        <input id="new-admin-pin" type="password" inputmode="numeric" placeholder="PIN baru" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm mono mb-2">
+        <button onclick="changeAdminPin()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">Simpan PIN Baru</button>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+        <p class="text-xs font-bold text-slate-400 uppercase mb-3">Inisialisasi Ulang Data Acara</p>
+        <p class="text-xs text-slate-500 mb-3">Hanya dipakai sekali di awal, atau jika data rusak. Ini akan membuat ulang struktur 4 regu, kriteria default, dan mengosongkan skor.</p>
+        <button onclick="openInitModal()" class="w-full py-2.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 text-sm font-semibold">Inisialisasi Data Acara</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ======================= MODAL KONFIRMASI ======================= -->
+<div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6">
+    <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Konfirmasi</h3>
+    <p id="confirm-body" class="text-sm text-slate-300 mb-6 leading-relaxed"></p>
+    <div class="flex justify-end gap-3">
+      <button onclick="closeConfirmModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-sm font-semibold">Batal</button>
+      <button id="confirm-ok-btn" class="px-5 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold">Ya, Lanjutkan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity">
+  <div class="px-4 py-2 rounded-full bg-slate-800 border border-slate-600 text-sm font-semibold shadow-xl" id="toast-text"></div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script>
+/* =========================================================================
+   PANEL ADMIN — logika lengkap
+   Semua perubahan ditulis ke Firebase Realtime Database (ROOT),
+   sehingga langsung tersinkron ke index.html (layar penonton) dan
+   juri.html di perangkat lain mana pun, selama sama-sama online.
+   ========================================================================= */
+
+const ROUND_META = { rebutan: 15, samber: 12, think: 10 };
+const DEFAULT_POINT_RULES = {
+  rebutan: { benar: 100, salah: -10 },
+  samber: { benar: 100, salah: -50 },
+  think: { benar: 100, salah: -100 }
+};
+let state = { meta: {}, teams: {}, judges: {}, criteria: {}, personalScores: {} };
+let historyStack = [];
+let isLoggedIn = false;
+
+/* ---------- LOGIN ---------- */
+function tryAdminLogin() {
+  const pin = document.getElementById('admin-pin-input').value.trim();
+  REF_META.child('adminPin').once('value').then(snap => {
+    const storedPin = snap.val() || '057057';
+    if (pin === storedPin) {
+      isLoggedIn = true;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('admin-app').classList.remove('hidden');
+      initRealtimeListeners();
+    } else {
+      document.getElementById('login-error').classList.remove('hidden');
+    }
+  });
+}
+
+/* ---------- TABS ---------- */
+function switchTab(name) {
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+  document.getElementById('tab-' + name).classList.remove('hidden');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+}
+
+/* ---------- REALTIME LISTENERS ---------- */
+function initRealtimeListeners() {
+  db.ref('.info/connected').on('value', snap => {
+    const el = document.getElementById('conn-status');
+    if (snap.val() === true) { el.textContent = '● tersambung'; el.className = 'text-xs font-semibold px-3 py-1.5 rounded-full bg-emerald-900/50 text-emerald-400'; }
+    else { el.textContent = '● terputus'; el.className = 'text-xs font-semibold px-3 py-1.5 rounded-full bg-rose-900/50 text-rose-400'; }
+  });
+
+  REF_META.on('value', snap => { state.meta = snap.val() || {}; renderMeta(); });
+  REF_TEAMS.on('value', snap => { state.teams = snap.val() || {}; renderTeams(); });
+  REF_JUDGES.on('value', snap => { state.judges = snap.val() || {}; renderJudges(); });
+  REF_CRITERIA.on('value', snap => { state.criteria = snap.val() || {}; renderCriteria(); renderPersonalRecap(); });
+  REF_PERSONAL_SCORES.on('value', snap => { state.personalScores = snap.val() || {}; renderPersonalRecap(); });
+  REF_LOG.limitToLast(50).on('value', snap => { renderLog(snap.val() || {}); });
+}
+
+/* ---------- RENDER: META / ROUND CONTROL ---------- */
+function renderMeta() {
+  const round = state.meta.activeRound || 'rebutan';
+  document.querySelectorAll('.round-btn').forEach(b => {
+    b.classList.toggle('bg-amber-500', b.dataset.round === round);
+    b.classList.toggle('text-slate-950', b.dataset.round === round);
+    b.classList.toggle('bg-slate-800', b.dataset.round !== round);
+  });
+  const qNum = (state.meta.questionNum && state.meta.questionNum[round]) || 0;
+  document.getElementById('question-counter').textContent = `${qNum} / ${ROUND_META[round]}`;
+  document.getElementById('lock-toggle').checked = !!state.meta.locked;
+
+  const view = state.meta.displayView || 'standby';
+  document.querySelectorAll('.view-btn').forEach(b => {
+    b.classList.toggle('bg-amber-500', b.dataset.view === view);
+    b.classList.toggle('text-slate-950', b.dataset.view === view);
+    b.classList.toggle('bg-slate-800', b.dataset.view !== view);
+  });
+  document.getElementById('sound-toggle').checked = state.meta.soundEnabled !== false;
+
+  renderPointRules();
+  renderBuzzerStatus();
+  if (Object.keys(state.teams).length) renderTeams(); // tombol Benar/Salah ikut berubah saat babak/aturan poin berpindah
+}
+
+/* ---------- ATURAN POIN PER BABAK ---------- */
+function renderPointRules() {
+  const container = document.getElementById('point-rules-container');
+  if (!container) return;
+  container.innerHTML = Object.keys(ROUND_META).map(round => {
+    const rule = (state.meta.pointRules && state.meta.pointRules[round]) || DEFAULT_POINT_RULES[round];
+    return `
+    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+      <p class="text-xs font-bold text-amber-400 uppercase mb-2">${roundLabel(round)}</p>
+      <label class="block text-[10px] text-slate-500 mb-1">Jawaban Benar</label>
+      <input type="number" value="${rule.benar}" onchange="updatePointRule('${round}','benar',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mono mb-2">
+      <label class="block text-[10px] text-slate-500 mb-1">Jawaban Salah</label>
+      <input type="number" value="${rule.salah}" onchange="updatePointRule('${round}','salah',this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm mono">
+    </div>`;
+  }).join('');
+}
+function updatePointRule(round, field, value) {
+  const num = Number(value);
+  if (isNaN(num)) return;
+  REF_META.child('pointRules').child(round).update({ [field]: num });
+  writeLog(`Aturan poin ${roundLabel(round)} (${field === 'benar' ? 'benar' : 'salah'}) diubah jadi ${num}`);
+}
+
+/* ---------- BEL DIGITAL (BUZZER) ---------- */
+function renderBuzzerStatus() {
+  const el = document.getElementById('buzzer-status');
+  if (!el) return;
+  const buzzer = state.meta.buzzer || {};
+  if (buzzer.winner) {
+    const team = state.teams[buzzer.winner];
+    el.className = 'rounded-2xl p-5 text-center mb-4 bg-amber-500/15 border-2 border-amber-400';
+    el.innerHTML = `<p class="text-xs text-amber-300 uppercase font-bold mb-1">Menekan Tombol Lebih Dulu</p><p class="text-2xl font-extrabold">${escapeHTML(team?.name || buzzer.winner)}</p>`;
+  } else if (buzzer.open) {
+    el.className = 'rounded-2xl p-5 text-center mb-4 bg-emerald-500/10 border-2 border-emerald-500/60';
+    el.innerHTML = `<p class="text-sm text-emerald-300 font-bold">🟢 Bel terbuka — menunggu regu menekan tombol...</p>`;
+  } else {
+    el.className = 'rounded-2xl p-5 text-center mb-4 bg-slate-950 border border-slate-800';
+    el.innerHTML = `<p class="text-sm text-slate-500">⚪ Bel tertutup</p>`;
+  }
+}
+function openBuzzer() {
+  REF_META.child('buzzer').set({ open: true, winner: null, pressedAt: null });
+  writeLog('Bel dibuka untuk soal berikutnya');
+}
+function resetBuzzer() {
+  REF_META.child('buzzer').set({ open: false, winner: null, pressedAt: null });
+  writeLog('Bel ditutup & direset');
+}
+
+function setRound(round) {
+  REF_META.update({ activeRound: round });
+  writeLog(`Pindah ke Babak ${roundLabel(round)}`);
+}
+function roundLabel(r) { return { rebutan: 'Rebutan', samber: 'Samber Poin', think: 'Think Smart' }[r] || r; }
+
+function stepQuestion(delta) {
+  const round = state.meta.activeRound || 'rebutan';
+  const current = (state.meta.questionNum && state.meta.questionNum[round]) || 0;
+  const next = Math.max(0, Math.min(ROUND_META[round], current + delta));
+  REF_META.child('questionNum').update({ [round]: next });
+}
+
+function toggleLock() {
+  const locked = document.getElementById('lock-toggle').checked;
+  REF_META.update({ locked });
+  writeLog(locked ? 'Input skor dikunci' : 'Input skor dibuka kembali');
+}
+
+function setDisplayView(view) {
+  REF_META.update({ displayView: view });
+  writeLog(`Layar penonton diubah ke: ${view}`);
+}
+
+function toggleSoundGlobal() {
+  REF_META.update({ soundEnabled: document.getElementById('sound-toggle').checked });
+}
+
+/* ---------- RENDER & KONTROL SKOR TIM ---------- */
+function renderTeams() {
+  const scoreContainer = document.getElementById('score-teams-container');
+  const editContainer = document.getElementById('team-edit-container');
+  const entries = Object.entries(state.teams).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+
+  const activeRound = state.meta.activeRound || 'rebutan';
+  const rule = (state.meta.pointRules && state.meta.pointRules[activeRound]) || DEFAULT_POINT_RULES[activeRound];
+  const ruleBenar = rule.benar;
+  const ruleSalah = rule.salah;
+
+  scoreContainer.innerHTML = entries.map(([id, t]) => {
+    const total = (t.scores?.rebutan || 0) + (t.scores?.samber || 0) + (t.scores?.think || 0);
+    return `
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-3 justify-between">
+      <div class="flex items-center gap-3 w-full sm:w-auto">
+        <span class="w-3 h-10 rounded-full" style="background:${t.color || '#64748b'}"></span>
+        <div>
+          <p class="font-bold">${escapeHTML(t.name || id)}</p>
+          <p class="text-xs text-slate-500">${escapeHTML(t.subtitle || '')}</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 justify-center">
+        <button onclick="adjustScore('${id}',${ruleBenar})" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-xs">✓ Benar <span class="mono">(+${ruleBenar})</span></button>
+        <button onclick="adjustScore('${id}',${ruleSalah})" class="px-3 py-2 rounded-lg bg-rose-600/90 hover:bg-rose-500 font-bold text-xs">✗ Salah <span class="mono">(${ruleSalah})</span></button>
+        <input type="number" id="custom-${id}" placeholder="poin manual" class="w-20 bg-slate-950 border border-slate-700 rounded-lg text-center text-xs py-2 mono">
+        <button onclick="adjustScoreCustom('${id}')" class="px-2.5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold">OK</button>
+      </div>
+      <div class="text-right w-full sm:w-auto">
+        <span class="text-[10px] text-slate-500 uppercase font-bold">Total</span>
+        <p class="mono text-2xl font-extrabold text-amber-400">${total}</p>
+      </div>
+    </div>`;
+  }).join('');
+
+  editContainer.innerHTML = entries.map(([id, t]) => `
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-2">
+      <input value="${escapeHTML(t.name || '')}" onchange="updateTeamField('${id}','name',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+      <input value="${escapeHTML(t.subtitle || '')}" placeholder="Asal kelas / sekolah" onchange="updateTeamField('${id}','subtitle',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm">
+      <div class="flex items-center gap-2">
+        <input type="color" value="${t.color || '#64748b'}" onchange="updateTeamField('${id}','color',this.value)" class="w-10 h-9 rounded-lg bg-slate-950 border border-slate-700">
+        <span class="text-xs text-slate-500">Warna identitas regu</span>
+      </div>
+      <input value="${escapeHTML(t.pin || '')}" placeholder="PIN login bel (4 digit)" maxlength="4" inputmode="numeric" onchange="updateTeamField('${id}','pin',this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm mono">
+    </div>`).join('');
+}
+
+function adjustScore(teamId, delta) {
+  if (state.meta.locked) { showToast('Input skor sedang dikunci admin.'); return; }
+  const round = state.meta.activeRound || 'rebutan';
+  const path = REF_TEAMS.child(teamId).child('scores').child(round);
+  path.once('value').then(snap => {
+    const current = snap.val() || 0;
+    historyStack.push({ teamId, round, prevValue: current });
+    path.set(current + delta);
+    writeLog(`${state.teams[teamId]?.name || teamId}: ${delta > 0 ? '+' : ''}${delta} (Babak ${roundLabel(round)})`);
+  });
+}
+
+function adjustScoreCustom(teamId) {
+  const input = document.getElementById('custom-' + teamId);
+  const val = Number(input.value);
+  if (!val || isNaN(val)) return;
+  adjustScore(teamId, val);
+  input.value = '';
+}
+
+function undoLast() {
+  const last = historyStack.pop();
+  if (!last) { showToast('Tidak ada perubahan untuk dibatalkan.'); return; }
+  REF_TEAMS.child(last.teamId).child('scores').child(last.round).set(last.prevValue);
+  writeLog(`Undo: skor ${state.teams[last.teamId]?.name || last.teamId} dikembalikan ke ${last.prevValue}`);
+}
+
+function updateTeamField(teamId, field, value) {
+  REF_TEAMS.child(teamId).child(field).set(value);
+}
+
+/* ---------- RESET ---------- */
+function openResetModal() {
+  showConfirm('Reset Semua Skor?', 'Semua skor Rebutan, Samber Poin, dan Think Smart untuk seluruh regu akan menjadi 0. Nilai personal dari juri TIDAK ikut terhapus. Tindakan ini tercatat di log.', () => {
+    Object.keys(state.teams).forEach(id => {
+      REF_TEAMS.child(id).child('scores').set({ rebutan: 0, samber: 0, think: 0 });
+    });
+    writeLog('RESET: seluruh skor babak dikembalikan ke 0 oleh admin');
+    closeConfirmModal();
+  });
+}
+
+/* ---------- JURI ---------- */
+function renderJudges() {
+  const list = document.getElementById('judge-list');
+  const entries = Object.entries(state.judges);
+  list.innerHTML = entries.length ? entries.map(([id, j]) => `
+    <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+      <span class="text-sm">${escapeHTML(j.name)} <span class="mono text-slate-500 text-xs">PIN ${j.pin}</span></span>
+      <button onclick="removeJudge('${id}')" class="text-rose-400 text-xs font-semibold">Hapus</button>
+    </div>`).join('') : '<p class="text-xs text-slate-500">Belum ada juri terdaftar.</p>';
+}
+
+function addJudge() {
+  const name = document.getElementById('new-judge-name').value.trim();
+  const pin = document.getElementById('new-judge-pin').value.trim();
+  if (!name || !/^\d{4}$/.test(pin)) { showToast('Nama wajib diisi, PIN harus 4 digit angka.'); return; }
+  REF_JUDGES.push({ name, pin });
+  document.getElementById('new-judge-name').value = '';
+  document.getElementById('new-judge-pin').value = '';
+  writeLog(`Juri baru ditambahkan: ${name}`);
+}
+function removeJudge(id) { REF_JUDGES.child(id).remove(); writeLog('Satu akun juri dihapus'); }
+
+/* ---------- KRITERIA PENILAIAN PERSONAL ---------- */
+function renderCriteria() {
+  const list = document.getElementById('criteria-list');
+  const entries = Object.entries(state.criteria);
+  list.innerHTML = entries.length ? entries.map(([id, c]) => `
+    <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+      <span class="text-sm">${escapeHTML(c.name)}</span>
+      <button onclick="removeCriteria('${id}')" class="text-rose-400 text-xs font-semibold">Hapus</button>
+    </div>`).join('') : '<p class="text-xs text-slate-500">Belum ada kriteria. Tambahkan minimal satu.</p>';
+}
+function addCriteria() {
+  const name = document.getElementById('new-criteria-name').value.trim();
+  if (!name) return;
+  REF_CRITERIA.push({ name });
+  document.getElementById('new-criteria-name').value = '';
+}
+function removeCriteria(id) { REF_CRITERIA.child(id).remove(); }
+
+/* ---------- REKAP NILAI PERSONAL ---------- */
+function renderPersonalRecap() {
+  const el = document.getElementById('personal-recap');
+  const criteriaEntries = Object.entries(state.criteria);
+  const teamEntries = Object.entries(state.teams).sort((a, b) => (a[1].order || 0) - (b[1].order || 0));
+  if (!criteriaEntries.length || !teamEntries.length) { el.innerHTML = '<p class="text-xs text-slate-500">Data kriteria/regu belum lengkap.</p>'; return; }
+
+  let html = '<table class="w-full text-sm"><thead><tr class="text-left text-slate-400 text-xs uppercase"><th class="py-1.5 pr-3">Regu</th>';
+  criteriaEntries.forEach(([, c]) => html += `<th class="py-1.5 pr-3">${escapeHTML(c.name)}</th>`);
+  html += '<th class="py-1.5">Rata-rata</th></tr></thead><tbody>';
+
+  teamEntries.forEach(([teamId, t]) => {
+    const teamScores = state.personalScores[teamId] || {};
+    const judgeCount = Object.keys(teamScores).length;
+    html += `<tr class="border-t border-slate-800"><td class="py-2 pr-3 font-semibold">${escapeHTML(t.name)}</td>`;
+    let rowTotal = 0, rowCount = 0;
+    criteriaEntries.forEach(([cid]) => {
+      let sum = 0, count = 0;
+      Object.values(teamScores).forEach(judgeInput => {
+        if (judgeInput[cid] !== undefined) { sum += Number(judgeInput[cid]); count++; }
+      });
+      const avg = count ? (sum / count) : null;
+      if (avg !== null) { rowTotal += avg; rowCount++; }
+      html += `<td class="py-2 pr-3 mono">${avg !== null ? avg.toFixed(1) : '—'}</td>`;
+    });
+    html += `<td class="py-2 mono font-extrabold text-amber-400">${rowCount ? (rowTotal / rowCount).toFixed(1) : '—'} <span class="text-slate-500 text-xs font-normal">(${judgeCount} juri)</span></td></tr>`;
+  });
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+/* ---------- LOG AKTIVITAS ---------- */
+function writeLog(action) {
+  REF_LOG.push({ ts: Date.now(), action });
+}
+function renderLog(logObj) {
+  const el = document.getElementById('log-container');
+  const entries = Object.values(logObj).sort((a, b) => b.ts - a.ts);
+  el.innerHTML = entries.length ? entries.map(e => `
+    <div class="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5">
+      <span class="text-slate-500 shrink-0">${new Date(e.ts).toLocaleTimeString('id-ID')}</span>
+      <span class="text-slate-200">${escapeHTML(e.action)}</span>
+    </div>`).join('') : '<p class="text-xs text-slate-500">Belum ada aktivitas.</p>';
+}
+function exportLogCSV() {
+  REF_LOG.once('value').then(snap => {
+    const entries = Object.values(snap.val() || {}).sort((a, b) => a.ts - b.ts);
+    let csv = 'Waktu,Aksi\n';
+    entries.forEach(e => csv += `"${new Date(e.ts).toLocaleString('id-ID')}","${(e.action || '').replace(/"/g, '""')}"\n`);
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `log-smartfest-${Date.now()}.csv`;
+    a.click();
+  });
+}
+
+/* ---------- PENGATURAN ---------- */
+function changeAdminPin() {
+  const pin = document.getElementById('new-admin-pin').value.trim();
+  if (!/^\d{4,8}$/.test(pin)) { showToast('PIN harus 4-8 digit angka.'); return; }
+  REF_META.update({ adminPin: pin });
+  document.getElementById('new-admin-pin').value = '';
+  showToast('PIN admin berhasil diganti.');
+}
+
+function openInitModal() {
+  showConfirm('Inisialisasi Ulang Data Acara?', 'Ini akan membuat ulang 4 regu default, kriteria penilaian default, dan MENGHAPUS seluruh skor serta nilai personal yang sudah ada. Gunakan hanya di awal persiapan acara.', () => {
+    const defaultTeams = {
+      'team-1': { name: 'REGU A', subtitle: '', color: '#3b82f6', order: 1, pin: '1001', scores: { rebutan: 0, samber: 0, think: 0 } },
+      'team-2': { name: 'REGU B', subtitle: '', color: '#10b981', order: 2, pin: '1002', scores: { rebutan: 0, samber: 0, think: 0 } },
+      'team-3': { name: 'REGU C', subtitle: '', color: '#f59e0b', order: 3, pin: '1003', scores: { rebutan: 0, samber: 0, think: 0 } },
+      'team-4': { name: 'REGU D', subtitle: '', color: '#ec4899', order: 4, pin: '1004', scores: { rebutan: 0, samber: 0, think: 0 } }
+    };
+    const defaultCriteria = {
+      'k1': { name: 'Penguasaan Materi' },
+      'k2': { name: 'Kerja Sama Tim' },
+      'k3': { name: 'Penyampaian / Komunikasi' }
+    };
+    REF_TEAMS.set(defaultTeams);
+    REF_CRITERIA.set(defaultCriteria);
+    REF_PERSONAL_SCORES.set(null);
+    REF_META.update({
+      activeRound: 'rebutan',
+      questionNum: { rebutan: 0, samber: 0, think: 0 },
+      displayView: 'standby',
+      locked: false,
+      soundEnabled: true,
+      pointRules: DEFAULT_POINT_RULES,
+      buzzer: { open: false, winner: null, pressedAt: null }
+    });
+    writeLog('INISIALISASI: data acara dibuat ulang dari awal oleh admin');
+    closeConfirmModal();
+  });
+}
+
+/* ---------- UTIL ---------- */
+function showConfirm(title, body, onConfirm) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-body').textContent = body;
+  const btn = document.getElementById('confirm-ok-btn');
+  btn.onclick = onConfirm;
+  document.getElementById('confirm-modal').classList.remove('hidden');
+  document.getElementById('confirm-modal').classList.add('flex');
+}
+function closeConfirmModal() {
+  document.getElementById('confirm-modal').classList.add('hidden');
+  document.getElementById('confirm-modal').classList.remove('flex');
+}
+function escapeHTML(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+let toastTimeout;
+function showToast(msg) {
+  const t = document.getElementById('toast'); const txt = document.getElementById('toast-text');
+  txt.textContent = msg; t.classList.remove('opacity-0'); t.classList.add('opacity-100');
+  clearTimeout(toastTimeout); toastTimeout = setTimeout(() => { t.classList.remove('opacity-100'); t.classList.add('opacity-0'); }, 2500);
+}
+</script>
+</body>
+</html>

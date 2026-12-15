@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Papan Skor Final — SPENMAJU SMARTFEST</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<style>
+  body{
+    font-family:'Plus Jakarta Sans',sans-serif;
+    background:#090d16;
+    background-image:
+      radial-gradient(circle at 15% 15%, rgba(234,179,8,0.12), transparent 35%),
+      radial-gradient(circle at 85% 85%, rgba(59,130,246,0.12), transparent 35%);
+    color:#f8fafc; overflow-x:hidden;
+  }
+  .mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;}
+
+  /* ===== Skala tipografi responsif: otomatis membesar di layar IFP/proyektor besar,
+     mengecil di HP, tanpa perlu setelan manual. clamp(min, preferensi, maks) ===== */
+  .scale-title   { font-size: clamp(1.4rem, 3.2vw, 2.6rem); }
+  .scale-team    { font-size: clamp(1.1rem, 2.1vw, 1.9rem); }
+  .scale-score   { font-size: clamp(2.2rem, 6vw, 5.2rem); }
+  .scale-sub     { font-size: clamp(0.65rem, 1vw, 0.95rem); }
+
+  .team-card{transition:transform .6s cubic-bezier(.22,1,.36,1), box-shadow .4s, border-color .4s, background .4s;}
+  .rank-1{background:linear-gradient(135deg,rgba(250,204,21,.16) 0%,rgba(15,23,42,.92) 60%);border:2px solid rgba(250,204,21,.75);box-shadow:0 10px 40px -10px rgba(234,179,8,.35);}
+  .rank-2{background:linear-gradient(135deg,rgba(203,213,225,.14) 0%,rgba(15,23,42,.92) 60%);border:2px solid rgba(203,213,225,.6);}
+  .rank-3{background:linear-gradient(135deg,rgba(217,119,6,.14) 0%,rgba(15,23,42,.92) 60%);border:2px solid rgba(217,119,6,.6);}
+  .rank-4{background:linear-gradient(135deg,rgba(30,41,59,.75) 0%,rgba(15,23,42,.92) 100%);border:1px solid rgba(71,85,105,.45);}
+  @keyframes pulseGold{0%,100%{box-shadow:0 0 25px rgba(250,204,21,.28);}50%{box-shadow:0 0 42px rgba(250,204,21,.5);}}
+  .rank-1-glow{animation:pulseGold 3s infinite ease-in-out;}
+  @keyframes scorePop{0%{transform:scale(1);}40%{transform:scale(1.14);color:#fde047;}100%{transform:scale(1);}}
+  .score-updated{animation:scorePop .45s cubic-bezier(.175,.885,.32,1.275);}
+
+  /* Mode IFP/layar besar: sentuh layar lebar >=1600px (proyektor/TV panel interaktif) -> beri padding ekstra & ukuran lebih lega */
+  @media (min-width:1600px){
+    .stage-wrap{padding-left:3rem;padding-right:3rem;}
+    .team-card{padding:1.75rem 2.25rem !important;}
+  }
+  /* Mode HP portrait: susun lebih rapat & font proporsional */
+  @media (max-width:480px){
+    .stage-wrap{padding-left:.75rem;padding-right:.75rem;}
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- HEADER -->
+<header class="w-full pt-4 pb-3 px-4 sm:px-8 border-b border-slate-800/80 bg-slate-950/60 backdrop-blur-md sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+    <div class="text-center sm:text-left">
+      <p class="text-[10px] sm:text-xs font-bold tracking-[0.25em] text-amber-400 uppercase">Final Lomba Cerdas Cermat</p>
+      <h1 class="scale-title font-extrabold tracking-tight bg-gradient-to-r from-white via-amber-100 to-amber-300 bg-clip-text text-transparent">SPENMAJU SMARTFEST</h1>
+    </div>
+    <div id="conn-dot" class="flex items-center gap-2 text-xs text-slate-500">
+      <span class="w-2 h-2 rounded-full bg-slate-600"></span><span>menghubungkan...</span>
+    </div>
+  </div>
+</header>
+
+<!-- BANNER BABAK AKTIF -->
+<div class="w-full max-w-7xl mx-auto px-4 sm:px-8 pt-4 stage-wrap">
+  <div class="flex flex-col sm:flex-row items-center justify-between gap-2 px-5 py-3 rounded-2xl bg-slate-900/70 border border-slate-800/90">
+    <div class="flex items-center gap-2.5">
+      <span class="relative flex h-3 w-3">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+      </span>
+      <span class="text-xs sm:text-sm text-slate-400 font-medium">Sedang Berlangsung:</span>
+      <span id="active-round-label" class="scale-sub sm:text-base font-extrabold text-amber-400 tracking-wide uppercase">—</span>
+    </div>
+    <div id="question-badge" class="mono text-sm sm:text-lg font-bold text-slate-300 bg-slate-950/70 px-4 py-1.5 rounded-xl border border-slate-700">Soal — / —</div>
+  </div>
+  <div id="buzzer-banner" class="hidden mt-2 text-center py-3 rounded-2xl font-extrabold text-lg sm:text-2xl border-2 transition-all"></div>
+</div>
+
+<!-- ===== VIEW: STANDBY ===== -->
+<main id="view-standby" class="hidden flex-grow flex flex-col items-center justify-center text-center px-4 py-16">
+  <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/25 mb-6">
+    <svg class="w-11 h-11 text-slate-950" fill="currentColor" viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg>
+  </div>
+  <h2 class="scale-title font-extrabold text-white mb-2">Selamat Datang di Babak Final</h2>
+  <p class="text-slate-400 max-w-md">Papan skor akan tampil otomatis saat babak dimulai. Mohon bersabar.</p>
+</main>
+
+<!-- ===== VIEW: LEADERBOARD ===== -->
+<main id="view-leaderboard" class="hidden flex-grow w-full max-w-7xl mx-auto px-4 sm:px-8 py-5 flex flex-col justify-center stage-wrap">
+  <div id="leaderboard-list" class="grid grid-cols-1 gap-4 sm:gap-5"></div>
+</main>
+
+<!-- ===== VIEW: NILAI PERSONAL ===== -->
+<main id="view-personal" class="hidden flex-grow w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 stage-wrap">
+  <h2 class="scale-title font-extrabold text-center text-amber-300 mb-6">⭐ Penilaian Personal</h2>
+  <div id="personal-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+</main>
+
+<!-- ===== VIEW: SELEBRASI JUARA ===== -->
+<main id="view-celebration" class="hidden flex-grow w-full max-w-4xl mx-auto px-4 sm:px-8 py-10 flex flex-col items-center justify-center text-center stage-wrap">
+  <p class="text-xs sm:text-sm font-bold tracking-[0.25em] text-amber-400 uppercase mb-1">Hasil Akhir Final</p>
+  <h2 class="scale-title font-extrabold text-white mb-8">JUARA SPENMAJU SMARTFEST</h2>
+  <div id="podium-container" class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full"></div>
+</main>
+
+<footer class="w-full py-3 text-center text-[10px] sm:text-xs text-slate-600">SPENMAJU SMARTFEST &middot; Papan Skor Realtime</footer>
+
+<script src="firebase-config.js"></script>
+<script>
+const ROUND_META = { rebutan: 15, samber: 12, think: 10 };
+const ROUND_LABEL = { rebutan: 'Babak Rebutan', samber: 'Babak Samber Poin', think: 'Babak Think Smart' };
+let state = { meta: {}, teams: {}, criteria: {}, personalScores: {} };
+let lastViewShown = null;
+let lastTotals = {};
+
+db.ref('.info/connected').on('value', snap => {
+  const dot = document.querySelector('#conn-dot span:first-child');
+  const label = document.querySelector('#conn-dot span:last-child');
+  if (snap.val() === true) { dot.className = 'w-2 h-2 rounded-full bg-emerald-500'; label.textContent = 'live'; }
+  else { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; label.textContent = 'terputus'; }
+});
+
+let lastBuzzerWinner = undefined;
+REF_META.on('value', snap => { state.meta = snap.val() || {}; renderBanner(); renderView(); renderBuzzerBanner(); });
+REF_TEAMS.on('value', snap => { state.teams = snap.val() || {}; if ((state.meta.displayView||'standby')==='leaderboard') renderLeaderboard(); if ((state.meta.displayView)==='celebration') renderCelebration(); });
+REF_CRITERIA.on('value', snap => { state.criteria = snap.val() || {}; if ((state.meta.displayView)==='personal') renderPersonal(); });
+REF_PERSONAL_SCORES.on('value', snap => { state.personalScores = snap.val() || {}; if ((state.meta.displayView)==='personal') renderPersonal(); });
+
+function renderBanner() {
+  const round = state.meta.activeRound || 'rebutan';
+  document.getElementById('active-round-label').textContent = ROUND_LABEL[round] || '—';
+  const qNum = (state.meta.questionNum && state.meta.questionNum[round]) || 0;
+  document.getElementById('question-badge').textContent = `Soal ${qNum} / ${ROUND_META[round]}`;
+}
+
+function renderView() {
+  const view = state.meta.displayView || 'standby';
+  ['standby', 'leaderboard', 'personal', 'celebration'].forEach(v => {
+    document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
+  });
+  if (view === 'leaderboard') renderLeaderboard();
+  if (view === 'personal') renderPersonal();
+  if (view === 'celebration') renderCelebration();
+  if (view === 'celebration' && lastViewShown !== 'celebration') fireConfetti();
+  lastViewShown = view;
+}
+
+function renderBuzzerBanner() {
+  const el = document.getElementById('buzzer-banner');
+  const round = state.meta.activeRound || 'rebutan';
+  const buzzer = state.meta.buzzer || {};
+
+  if (round !== 'rebutan' || (!buzzer.open && !buzzer.winner)) {
+    el.classList.add('hidden');
+    lastBuzzerWinner = undefined;
+    return;
+  }
+  el.classList.remove('hidden');
+
+  if (buzzer.winner) {
+    const team = state.teams[buzzer.winner];
+    el.className = 'mt-2 text-center py-3 rounded-2xl font-extrabold text-lg sm:text-2xl border-2 bg-amber-500/15 border-amber-400 text-amber-300';
+    el.textContent = `⚡ ${team?.name || buzzer.winner} MENEKAN LEBIH DULU!`;
+    if (lastBuzzerWinner !== buzzer.winner) { fireQuickBurst(); }
+    lastBuzzerWinner = buzzer.winner;
+  } else {
+    el.className = 'mt-2 text-center py-3 rounded-2xl font-extrabold text-lg sm:text-2xl border-2 bg-emerald-500/10 border-emerald-500/60 text-emerald-300';
+    el.textContent = '🔔 BEL TERBUKA — MENUNGGU REGU MENEKAN TOMBOL...';
+    lastBuzzerWinner = undefined;
+  }
+}
+
+function getTotal(t) { return (t.scores?.rebutan||0) + (t.scores?.samber||0) + (t.scores?.think||0); }
+
+function renderLeaderboard() {
+  const container = document.getElementById('leaderboard-list');
+  const ranked = Object.entries(state.teams).sort((a,b) => getTotal(b[1]) - getTotal(a[1]));
+  const round = state.meta.activeRound || 'rebutan';
+  container.innerHTML = ranked.map(([id, t], i) => {
+    const total = getTotal(t);
+    const justUpdated = lastTotals[id] !== undefined && lastTotals[id] !== total;
+    lastTotals[id] = total;
+    const rankClass = `rank-${Math.min(i+1,4)}`;
+    return `
+    <div class="team-card ${rankClass} ${i===0?'rank-1-glow':''} rounded-3xl p-4 sm:p-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="mono scale-team font-extrabold w-12 text-center ${i===0?'text-amber-300':'text-slate-500'}">${i+1}</div>
+        <span class="w-2.5 sm:w-3 h-10 sm:h-14 rounded-full shrink-0" style="background:${t.color||'#64748b'}"></span>
+        <div>
+          <p class="scale-team font-extrabold">${escapeHTML(t.name||id)}</p>
+          <p class="text-[10px] sm:text-xs text-slate-500">${escapeHTML(t.subtitle||'')}</p>
+          <div class="flex gap-1.5 mt-1 flex-wrap">
+            ${['rebutan','samber','think'].map(r => `<span class="px-2 py-0.5 rounded-lg text-[10px] sm:text-xs ${round===r?'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold':'bg-slate-900/80 text-slate-500'}">${ROUND_LABEL[r].replace('Babak ','')}: <strong class="mono">${t.scores?.[r]||0}</strong></span>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="mono scale-score font-extrabold text-right ${justUpdated?'score-updated':''}" style="color:${i===0?'#fde047':'#f8fafc'}">${total}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderPersonal() {
+  const container = document.getElementById('personal-list');
+  const criteriaEntries = Object.entries(state.criteria);
+  const teamEntries = Object.entries(state.teams).sort((a,b) => (a[1].order||0)-(b[1].order||0));
+  container.innerHTML = teamEntries.map(([teamId, t]) => {
+    const scores = state.personalScores[teamId] || {};
+    const judgeCount = Object.keys(scores).length;
+    const rows = criteriaEntries.map(([cid, c]) => {
+      let sum = 0, count = 0;
+      Object.values(scores).forEach(j => { if (j[cid] !== undefined) { sum += Number(j[cid]); count++; } });
+      const avg = count ? (sum/count).toFixed(1) : '—';
+      return `<div class="flex justify-between text-sm py-1 border-b border-slate-800/60"><span class="text-slate-400">${escapeHTML(c.name)}</span><span class="mono font-bold text-amber-300">${avg}</span></div>`;
+    }).join('');
+    return `
+    <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-5">
+      <div class="flex items-center gap-2.5 mb-3">
+        <span class="w-2.5 h-8 rounded-full" style="background:${t.color||'#64748b'}"></span>
+        <p class="font-extrabold text-lg">${escapeHTML(t.name)}</p>
+        <span class="text-[10px] text-slate-500 ml-auto">${judgeCount} juri menilai</span>
+      </div>
+      ${rows}
+    </div>`;
+  }).join('');
+}
+
+function renderCelebration() {
+  const container = document.getElementById('podium-container');
+  const ranked = Object.entries(state.teams).sort((a,b) => getTotal(b[1]) - getTotal(a[1]));
+  const medals = ['🥇 Juara 1','🥈 Juara 2','🥉 Juara 3','4 Harapan'];
+  container.innerHTML = ranked.map(([id,t], i) => `
+    <div class="rounded-2xl p-4 border ${i===0?'border-amber-400 bg-amber-500/10':'border-slate-700 bg-slate-900/70'}">
+      <p class="text-xs font-bold text-amber-400 uppercase mb-1">${medals[i]||''}</p>
+      <p class="font-extrabold text-lg">${escapeHTML(t.name)}</p>
+      <p class="mono text-2xl font-extrabold">${getTotal(t)}</p>
+    </div>`).join('');
+}
+
+function fireQuickBurst() {
+  if (typeof confetti === 'undefined') return;
+  confetti({ particleCount: 60, spread: 70, origin: { y: 0.3 }, colors: ['#fde047','#f59e0b'] });
+}
+
+function fireConfetti() {
+  if (typeof confetti === 'undefined') return;
+  const duration = 2500, end = Date.now() + duration;
+  (function frame() {
+    confetti({ particleCount: 3, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#fde047','#f59e0b','#ffffff'] });
+    confetti({ particleCount: 3, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#fde047','#f59e0b','#ffffff'] });
+    if (Date.now() < end) requestAnimationFrame(frame);
+  })();
+}
+
+function escapeHTML(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>
